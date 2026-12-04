@@ -974,9 +974,18 @@
                         const re = new RegExp('(^|[^A-Za-z0-9])(' + escapeRe(t.variant) + ')(?![A-Za-z0-9])', 'i');
                         const m = re.exec(text);
                         if (m) {
-                            replacements.push({ index: m.index + m[1].length, length: m[2].length, t });
-                            usedInBlock.add(t.term);
-                            modified = true;
+                            const index = m.index + m[1].length;
+    const length = m[2].length;
+
+    // Skip overlapping glossary matches
+    if (replacements.some(r =>
+        index < r.index + r.length &&
+        index + length > r.index
+    )) continue;
+
+    replacements.push({ index, length, t });
+    usedInBlock.add(t.term);
+    modified = true;
                         }
                     }
 
