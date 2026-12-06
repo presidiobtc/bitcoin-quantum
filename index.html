@@ -716,6 +716,148 @@
             0% { transform: rotate(0deg); }
             100% { transform: rotate(360deg); }
         }
+
+        /* Deep links: every heading, paragraph, list item and glossary term
+           gets a stable id and a link button that copies its URL. */
+        #content [id] {
+            scroll-margin-top: 24px;
+        }
+
+        .anchor-block,
+        #content h2,
+        #content h3,
+        #content h4 {
+            position: relative;
+        }
+
+        .anchor-link {
+            position: absolute;
+            left: -30px;
+            top: 0.3em;
+            width: 20px;
+            height: 20px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 4px;
+            color: var(--text-muted);
+            text-decoration: none;
+            opacity: 0;
+            transition: opacity 0.15s, color 0.15s, background-color 0.15s;
+        }
+
+        .anchor-link svg {
+            width: 14px;
+            height: 14px;
+        }
+
+        .anchor-link:hover,
+        .anchor-link:focus-visible {
+            color: var(--accent-dark);
+            background-color: var(--accent-soft-strong);
+        }
+
+        /* Centre on the heading's first line (line-height 1.25) */
+        h2 > .anchor-link,
+        h3 > .anchor-link,
+        h4 > .anchor-link {
+            top: calc(0.625em - 10px);
+        }
+
+        /* List items, and headings inside them, put the button left of the marker */
+        li.anchor-block > .anchor-link,
+        li > h2 > .anchor-link,
+        li > h3 > .anchor-link,
+        li > h4 > .anchor-link {
+            left: calc(-2em - 30px);
+        }
+
+        .anchor-row .anchor-link {
+            position: static;
+            display: inline-flex;
+            vertical-align: middle;
+            margin-left: 4px;
+        }
+
+        .anchor-block:hover > .anchor-link,
+        .anchor-row:hover .anchor-link,
+        h2:hover > .anchor-link,
+        h3:hover > .anchor-link,
+        h4:hover > .anchor-link,
+        .anchor-link:focus-visible {
+            opacity: 1;
+        }
+
+        @media (hover: none) {
+            h2 > .anchor-link,
+            h3 > .anchor-link,
+            h4 > .anchor-link,
+            .anchor-row .anchor-link {
+                opacity: 0.45;
+            }
+
+            .anchor-block.show-anchor > .anchor-link {
+                opacity: 1;
+            }
+        }
+
+        @keyframes anchor-flash {
+            0%, 40% {
+                background-color: var(--accent-soft-strong);
+                box-shadow: 0 0 0 6px var(--accent-soft-strong);
+            }
+            100% {
+                background-color: transparent;
+                box-shadow: 0 0 0 6px transparent;
+            }
+        }
+
+        .anchor-flash {
+            border-radius: 4px;
+            animation: anchor-flash 2.4s ease-out;
+        }
+
+        .copy-toast {
+            position: fixed;
+            left: 50%;
+            bottom: 24px;
+            transform: translate(-50%, 8px);
+            background-color: var(--text);
+            color: white;
+            font-size: 14px;
+            padding: 8px 14px;
+            border-radius: 6px;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.2s, transform 0.2s;
+            z-index: 1100;
+        }
+
+        .copy-toast.visible {
+            opacity: 1;
+            transform: translate(-50%, 0);
+        }
+
+        @media (max-width: 1024px) {
+            #content [id] {
+                scroll-margin-top: 72px;
+            }
+        }
+
+        @media (max-width: 768px) {
+            .anchor-link {
+                left: -19px;
+                width: 18px;
+            }
+
+            li.anchor-block > .anchor-link,
+            li > h2 > .anchor-link,
+            li > h3 > .anchor-link,
+            li > h4 > .anchor-link {
+                left: calc(-2em - 19px);
+            }
+        }
     </style>
 </head>
 <body>
@@ -840,6 +982,7 @@
                 fetchLastUpdated();
                 setupMobileInteractions();
                 wrapTables();
+                addDeepLinks();
                 fitTooltips();
 
                 let fitTimer;
@@ -848,12 +991,8 @@
                     fitTimer = setTimeout(fitTooltips, 150);
                 });
 
-                if (window.location.hash) {
-                    setTimeout(() => {
-                        const target = document.querySelector(window.location.hash);
-                        if (target) target.scrollIntoView({ behavior: 'smooth', block: 'start' });
-                    }, 100);
-                }
+                revealHashTarget({ initial: true });
+                window.addEventListener('hashchange', () => revealHashTarget({ initial: false }));
             })
             .catch(error => {
                 document.getElementById('content').innerHTML = '<p>Error loading README.md: ' + error + '</p>';
@@ -1063,7 +1202,7 @@
         }
 
         function fixHeaderIds() {
-            document.querySelectorAll('h1, h2, h3, h4, h5, h6').forEach(header => {
+            document.querySelectorAll('#content h1, #content h2, #content h3, #content h4, #content h5, #content h6').forEach(header => {
                 const text = header.textContent || header.innerText || '';
                 const newId = text.toLowerCase()
                     .replace(/[^\w\s-]/g, '')
@@ -1153,12 +1292,7 @@
             }
 
             renderNodes(root.children, toc);
-
-            // If URL has a hash, expand path to it
-            if (window.location.hash) {
-                const link = toc.querySelector(`a[href="${window.location.hash}"]`);
-                if (link) expandAncestors(link.closest('.toc-item'));
-            }
+            // Expanding the TOC to the URL's hash happens in revealHashTarget()
         }
 
         function expandAncestors(li) {
@@ -1173,7 +1307,6 @@
             const headers = document.querySelectorAll('#content h1, #content h2, #content h3, #content h4');
             const tocLinks = document.querySelectorAll('.toc a');
             let scrollTimeout;
-            let lastHash = window.location.hash;
 
             window.addEventListener('scroll', () => {
                 let current = '';
@@ -1195,10 +1328,16 @@
 
                 clearTimeout(scrollTimeout);
                 scrollTimeout = setTimeout(() => {
-                    if (current && '#' + current !== lastHash) {
-                        history.replaceState(null, '', current ? '#' + current : window.location.pathname);
-                        lastHash = '#' + current;
+                    if (!current) return;
+                    const hashId = decodeHash(window.location.hash);
+                    if (hashId === current) return;
+                    // Keep a paragraph or glossary-term link while that block is still on screen
+                    const hashTarget = hashId && document.getElementById(hashId);
+                    if (hashTarget && hashTarget.dataset.section) {
+                        const rect = hashTarget.getBoundingClientRect();
+                        if (rect.bottom > 0 && rect.top < window.innerHeight) return;
                     }
+                    history.replaceState(null, '', '#' + current);
                 }, 150);
             });
         }
@@ -1264,6 +1403,220 @@
                 table.parentNode.insertBefore(wrapper, table);
                 wrapper.appendChild(table);
             });
+        }
+
+        // ---- Deep links -----------------------------------------------------
+        // Headings keep the ids fixHeaderIds() gives them, so existing links still work.
+        // Blocks under a heading get "<heading-id>-p<n>", where n counts paragraphs,
+        // list items and quotes within that section only, so an edit in one section
+        // never shifts the links of another. Glossary rows get "glossary-<term>".
+        // A link whose target no longer exists falls back to its section.
+
+        const LINK_ICON = '<svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="m7.775 3.275 1.25-1.25a3.5 3.5 0 1 1 4.95 4.95l-2.5 2.5a3.5 3.5 0 0 1-4.95 0 .751.751 0 0 1 .018-1.042.751.751 0 0 1 1.042-.018 1.998 1.998 0 0 0 2.83 0l2.5-2.5a2.002 2.002 0 0 0-2.83-2.83l-1.25 1.25a.751.751 0 0 1-1.042-.018.751.751 0 0 1-.018-1.042Zm-4.69 9.64a1.998 1.998 0 0 0 2.83 0l1.25-1.25a.751.751 0 0 1 1.042.018.751.751 0 0 1 .018 1.042l-1.25 1.25a3.5 3.5 0 1 1-4.95-4.95l2.5-2.5a3.5 3.5 0 0 1 4.95 0 .751.751 0 0 1-.018 1.042.751.751 0 0 1-1.042.018 1.998 1.998 0 0 0-2.83 0l-2.5 2.5a1.998 1.998 0 0 0 0 2.83Z"/></svg>';
+        const NO_HEADING_LINK = new Set(['table-of-contents']);
+        const NO_PARAGRAPH_LINKS = new Set(['table-of-contents', 'footnotes']);
+
+        function decodeHash(hash) {
+            const raw = (hash || '').replace(/^#/, '');
+            try { return decodeURIComponent(raw); } catch (e) { return raw; }
+        }
+
+        function slugify(text) {
+            return text.toLowerCase()
+                .replace(/[\/–—]/g, ' ')
+                .replace(/[^\w\s-]/g, '')
+                .trim()
+                .replace(/[\s_-]+/g, '-')
+                .replace(/^-+|-+$/g, '');
+        }
+
+        function makeAnchorLink(id, label) {
+            const a = document.createElement('a');
+            a.className = 'anchor-link';
+            a.href = '#' + id;
+            a.title = 'Copy link';
+            a.setAttribute('aria-label', label);
+            a.innerHTML = LINK_ICON;
+            a.addEventListener('click', e => {
+                e.preventDefault();
+                e.stopPropagation();
+                history.replaceState(null, '', '#' + id);
+                const target = document.getElementById(id);
+                if (target) flashTarget(target);
+                copyText(window.location.href.split('#')[0] + '#' + id)
+                    .then(() => showToast('Link copied'))
+                    .catch(() => showToast('Link is in the address bar'));
+            });
+            return a;
+        }
+
+        function addDeepLinks() {
+            const content = document.getElementById('content');
+            let section = null;
+            let count = 0;
+
+            const anchorBlock = (el, label) => {
+                if (!section || NO_PARAGRAPH_LINKS.has(section.id)) return;
+                if (!el.textContent.trim() && !el.querySelector('img')) return;
+                count += 1;
+                if (!el.id) el.id = section.id + '-p' + count;
+                el.dataset.section = section.id;
+                el.classList.add('anchor-block');
+                el.appendChild(makeAnchorLink(el.id, 'Copy link to this ' + label));
+            };
+
+            Array.from(content.children).forEach(el => {
+                const tag = el.tagName;
+                if (/^H[1-4]$/.test(tag)) {
+                    section = (tag === 'H1' || !el.id) ? null : el;
+                    count = 0;
+                    if (section && !NO_HEADING_LINK.has(el.id)) {
+                        el.appendChild(makeAnchorLink(el.id, 'Copy link to this section'));
+                    }
+                } else if (tag === 'P') {
+                    anchorBlock(el, 'paragraph');
+                } else if (tag === 'BLOCKQUOTE' || tag === 'PRE') {
+                    anchorBlock(el, 'passage');
+                } else if (tag === 'UL' || tag === 'OL') {
+                    Array.from(el.children).forEach(li => {
+                        if (li.tagName !== 'LI') return;
+                        // A list item that opens with its own heading is linked by that heading
+                        const first = li.firstElementChild;
+                        if (first && /^H[2-4]$/.test(first.tagName) && first.id) return;
+                        anchorBlock(li, 'item');
+                    });
+                }
+            });
+
+            // Headings nested inside lists (e.g. the numbered Legacy Coin Policy options)
+            content.querySelectorAll('h2, h3, h4').forEach(h => {
+                if (!h.id || NO_HEADING_LINK.has(h.id) || h.querySelector(':scope > .anchor-link')) return;
+                h.appendChild(makeAnchorLink(h.id, 'Copy link to this section'));
+            });
+
+            const glossary = document.getElementById('glossary');
+            let el = glossary && glossary.nextElementSibling;
+            while (el && !/^H[1-4]$/.test(el.tagName) && el.tagName !== 'TABLE' && !el.querySelector('table')) {
+                el = el.nextElementSibling;
+            }
+            const table = el && (el.tagName === 'TABLE' ? el : el.querySelector('table'));
+            if (table) {
+                table.querySelectorAll('tbody tr').forEach(row => {
+                    const cell = row.querySelector('td');
+                    if (!cell) return;
+                    const term = cell.cloneNode(true);
+                    term.querySelectorAll('.footnote-ref').forEach(fn => fn.remove());
+                    const slug = slugify(term.textContent.replace(/\(.*?\)/g, ''));
+                    if (!slug) return;
+                    let id = 'glossary-' + slug;
+                    for (let n = 2; document.getElementById(id); n++) id = 'glossary-' + slug + '-' + n;
+                    row.id = id;
+                    row.dataset.section = 'glossary';
+                    row.classList.add('anchor-row');
+                    cell.appendChild(makeAnchorLink(id, 'Copy link to this term'));
+                });
+            }
+
+            // Touch screens have no hover: tapping a paragraph reveals its link button
+            content.addEventListener('click', e => {
+                if (e.target.closest('a, .glossary-term, .footnote-ref')) return;
+                const block = e.target.closest('.anchor-block');
+                content.querySelectorAll('.anchor-block.show-anchor').forEach(b => {
+                    if (b !== block) b.classList.remove('show-anchor');
+                });
+                if (block) block.classList.toggle('show-anchor');
+            });
+        }
+
+        function resolveHashTarget(id) {
+            if (!id) return null;
+            const exact = document.getElementById(id);
+            if (exact) return exact;
+            const paragraph = id.match(/^(.+)-p\d+$/);
+            if (paragraph && document.getElementById(paragraph[1])) return document.getElementById(paragraph[1]);
+            if (id.startsWith('glossary-')) return document.getElementById('glossary');
+            return null;
+        }
+
+        function revealHashTarget({ initial }) {
+            const id = decodeHash(window.location.hash);
+            const target = resolveHashTarget(id);
+            if (!target) return;
+            if (target.id !== id) history.replaceState(null, '', '#' + target.id);
+
+            const sectionId = target.dataset.section || target.id;
+            const tocLink = Array.from(document.querySelectorAll('.toc a')).find(a => a.dataset.targetId === sectionId);
+            if (tocLink) expandAncestors(tocLink.closest('.toc-item'));
+
+            target.scrollIntoView({ block: 'start' });
+            flashTarget(target);
+            if (initial) keepInViewWhileImagesLoad(target);
+        }
+
+        // Images above the target load after the first jump and push it down the page;
+        // re-align as each one loads, until the reader scrolls on their own.
+        function keepInViewWhileImagesLoad(target) {
+            let readerMoved = false;
+            ['wheel', 'touchstart', 'keydown', 'mousedown'].forEach(type => {
+                window.addEventListener(type, () => { readerMoved = true; }, { once: true, passive: true });
+            });
+            document.querySelectorAll('#content img').forEach(img => {
+                if (img.complete) return;
+                const realign = () => { if (!readerMoved) target.scrollIntoView({ block: 'start' }); };
+                img.addEventListener('load', realign, { once: true });
+                img.addEventListener('error', realign, { once: true });
+            });
+        }
+
+        function flashTarget(el) {
+            el.classList.remove('anchor-flash');
+            void el.offsetWidth; // restart the animation
+            el.classList.add('anchor-flash');
+            el.addEventListener('animationend', () => el.classList.remove('anchor-flash'), { once: true });
+        }
+
+        function copyText(text) {
+            if (navigator.clipboard && window.isSecureContext) {
+                // Some in-app browsers block the async clipboard API; fall back to execCommand
+                return navigator.clipboard.writeText(text).catch(() => copyTextLegacy(text));
+            }
+            return copyTextLegacy(text);
+        }
+
+        function copyTextLegacy(text) {
+            return new Promise((resolve, reject) => {
+                const ta = document.createElement('textarea');
+                ta.value = text;
+                ta.setAttribute('readonly', '');
+                ta.style.position = 'fixed';
+                ta.style.opacity = '0';
+                document.body.appendChild(ta);
+                ta.select();
+                try {
+                    document.execCommand('copy') ? resolve() : reject(new Error('copy failed'));
+                } catch (err) {
+                    reject(err);
+                } finally {
+                    ta.remove();
+                }
+            });
+        }
+
+        let toastTimer;
+        function showToast(message) {
+            let toast = document.getElementById('copy-toast');
+            if (!toast) {
+                toast = document.createElement('div');
+                toast.id = 'copy-toast';
+                toast.className = 'copy-toast';
+                toast.setAttribute('role', 'status');
+                toast.setAttribute('aria-live', 'polite');
+                document.body.appendChild(toast);
+            }
+            toast.textContent = message;
+            toast.classList.add('visible');
+            clearTimeout(toastTimer);
+            toastTimer = setTimeout(() => toast.classList.remove('visible'), 1600);
         }
 
         // Shift any tooltip that would stick out past either edge of the screen back

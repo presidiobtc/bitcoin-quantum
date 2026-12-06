@@ -26,6 +26,8 @@
 - [Forward Outlook](#forward-outlook)
 - [Appendix](#appendix)
   - [Glossary](#glossary)
+  - [Bitcoin Development Mailing List Analysis](#bitcoin-development-mailing-list-analysis)
+  - [Quantum Migration Timeline Methodology](#quantum-migration-timeline-methodology)
 
 ## **Key Takeaways**
 
@@ -83,7 +85,7 @@ Since 2023, the share of posts and replies on the Bitcoin Development Mailing Li
 
 ![](assets/image2)
 
-\*See Appendix for methodology.
+\*See [Appendix](#bitcoin-development-mailing-list-analysis) for methodology.
 
 ### Custody Practices  
 
@@ -327,10 +329,11 @@ A careful yet proactive approach will help protect the network's functioning and
 | Time-locked coins | Coins that, by construction, cannot be moved until a future block height or timestamp; an edge case for soft-freeze policies because they cannot be migrated to a post-quantum address before their timelock expires. |
 | UTXO (Unspent Transaction Output) | An unspent coin on Bitcoin's ledger; the UTXO set is the set of all unspent coins currently on Bitcoin's ledger. |
 
-**Bitcoin Development Mailing List Analysis**:   
+### Bitcoin Development Mailing List Analysis
+
 Data was sourced from the bitcoin-dev mailing list public-inbox git mirror (\~24,073 emails, 2011–2026). Messages were classified as quantum-related using keyword matching (e.g., "quantum," "lamport," "p2qrh," "shor," "hourglass," "bip360," etc.). After automated classification, results were analyzed to remove any false positives. Every individual email sent to the mailing list counts as a message, whether it's an original post starting a new thread or a reply within an existing thread.
 
-**Quantum Migration Timeline Methodology**
+### Quantum Migration Timeline Methodology
 
 Once a quantum-safe mechanism is available, exchanges, ETFs, custodians, and many users will likely seek to migrate funds, but the commonly cited 76-305+ day estimates should not be treated as realistic forecasts of how migration would unfold in practice. As a forecast of real-world migration, that analysis is poorly specified because it treats uneconomic dust UTXOs and systemically important UTXOs as equivalent units of analysis. The May 18, 2025, mempool.space UTXO report shows why that distinction matters: 49.12% of all UTXOs contained less than 1,000 sats, while 97.75% of bitcoin's value was concentrated in just 5,267,653 UTXOs, or about 3.04% of the 173.19 million UTXOs in the set. That means count-based migration timelines materially overstate the time required to secure the economically dominant share of BTC value.
 
