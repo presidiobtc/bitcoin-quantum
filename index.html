@@ -93,6 +93,12 @@
             display: flex;
         }
 
+        /* Let long unbroken strings (e.g. footnote URLs) wrap instead of
+           widening the page past the screen on phones */
+        #content {
+            overflow-wrap: break-word;
+        }
+
         .sidebar {
             position: fixed;
             left: 0;
@@ -587,7 +593,8 @@
             position: absolute;
             bottom: 100%;
             left: 50%;
-            transform: translateX(-50%);
+            /* --tooltip-shift is set by fitTooltips() to keep the tooltip on screen */
+            transform: translateX(calc(-50% + var(--tooltip-shift, 0px)));
             background-color: #1f2328;
             color: white;
             text-align: left;
@@ -634,7 +641,8 @@
             position: absolute;
             top: 100%;
             left: 50%;
-            margin-left: -5px;
+            /* Undo the tooltip's shift so the arrow still points at the term */
+            margin-left: calc(-5px - var(--tooltip-shift, 0px));
             border-width: 5px;
             border-style: solid;
             border-color: #1f2328 transparent transparent transparent;
@@ -975,6 +983,13 @@
                 setupMobileInteractions();
                 wrapTables();
                 addDeepLinks();
+                fitTooltips();
+
+                let fitTimer;
+                window.addEventListener('resize', () => {
+                    clearTimeout(fitTimer);
+                    fitTimer = setTimeout(fitTooltips, 150);
+                });
 
                 revealHashTarget({ initial: true });
                 window.addEventListener('hashchange', () => revealHashTarget({ initial: false }));
@@ -1602,6 +1617,30 @@
             toast.classList.add('visible');
             clearTimeout(toastTimer);
             toastTimer = setTimeout(() => toast.classList.remove('visible'), 1600);
+        }
+
+        // Shift any tooltip that would stick out past either edge of the screen back
+        // inside it. Hidden tooltips are still laid out, so one sticking out also
+        // widens the page and makes it scroll sideways. On phones (<= 768px) tooltips
+        // are a fixed sheet at the bottom of the screen and need no shift.
+        function fitTooltips() {
+            const tips = Array.from(document.querySelectorAll('.glossary-tooltip, .footnote-tooltip'));
+            // Clear old shifts first, then read every position in one layout pass
+            tips.forEach(tip => tip.style.removeProperty('--tooltip-shift'));
+            if (window.matchMedia('(max-width: 768px)').matches) return;
+
+            const margin = 8;
+            const viewportWidth = document.documentElement.clientWidth;
+            const shifts = tips.map(tip => {
+                const rect = tip.getBoundingClientRect();
+                let shift = 0;
+                if (rect.right > viewportWidth - margin) shift = viewportWidth - margin - rect.right;
+                if (rect.left + shift < margin) shift = margin - rect.left;
+                return Math.round(shift);
+            });
+            tips.forEach((tip, i) => {
+                if (shifts[i]) tip.style.setProperty('--tooltip-shift', shifts[i] + 'px');
+            });
         }
     </script>
 </body>
